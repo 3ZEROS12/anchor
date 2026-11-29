@@ -1,6 +1,6 @@
 {
   "name": "pi-anchor",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Cross-session sticky notes and session bookmarks for Pi — out-of-repo ~/.anchor storage, belowEditor dock, interactive board, /back session resume, and optional todo sync.",
   "type": "module",
   "main": "dist/index.js",
