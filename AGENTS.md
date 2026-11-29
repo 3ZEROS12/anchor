@@ -1,18 +1,17 @@
 # PI-ANCHOR AGENTS FIRMWARE
 
 ## 1. Package Metadata & Paths
-- **Package**: `pi-anchor` | **Entry**: `dist/extension.js` (`src/extension.ts`)
-- **Core Storage**: Exclusively `~/.anchor/` in user home (`state.json`, `archive.jsonl`, `graveyard.jsonl`).
+- **Package**: `pi-anchor` | **Entry**: `dist/extension.js` (`src/extension.ts`) | **CLI**: `bin/anchor.js` (`dist/index.js`)
+- **SDK Surface**: Compiles cleanly against `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` (`>=1.7.0`).
+- **Core Storage**: Exclusively `~/.anchor/` (`ANCHOR_DIR` / `PI_ANCHOR_DIR` override) holding `state.json`, `state.lock`, and `archive.jsonl`. Tests automatically isolate to `tmpdir()` under `NODE_TEST_CONTEXT` unless explicitly overridden.
 
 ## 2. Package Invariants
-- **Zero Repo Pollution**: Never create, write, or stage `.anchor/` or task files inside active project repositories.
-- **0 Idle-Token Steady State**: Inject anchors into context only on Turn 1 cold-start (`session_start`); subsequent turns consume 0 idle tokens unless referenced by files or keywords.
-- **Atomic Storage & Dead-PID Lock Recovery**: All writes to `state.json` must use `acquireSyncLock` and `atomicRenameWithRetry` (write to `.tmp` + atomic rename); safely reclaim dead-PID lockfiles.
-- **Two-Stage Settle Dialog**: Interactive TUI (`openAnchorDashboard`) must provide two-stage confirmation (`✓ Settle`, `ℹ View details`, `↩ Cancel`) with undo hints before completing tasks.
-- **Pre-Flight Auto-Settle**: If an anchor declares `verifyCommand`, execute it on `session_start`; passing commands auto-settle the task immediately.
-- **Exit Guard**: Prompt with uncommitted change warnings on the subsequent session startup following an uncommitted `quit`.
+- **Zero Repo Pollution & Strict Workspace Scoping**: Never write task files inside project repositories; `list({ cwd })` isolates notes by `cwd` even when `files: []` (only explicit `!cwd && project === "global"` notes appear everywhere).
+- **Prompt-Cache-Safe Cold Start**: Inject `<sticky-notes>` at most once per Pi session via `before_agent_start` `message` (`display: false`); never mutate `systemPrompt` and never inject per-tool disk writes or fake file comments.
+- **Pure Reactive UI**: `renderDockLines()` is strictly side-effect-free; `updateAnchorStatusBar()` mounts a `belowEditor` component factory when `ctx.mode === "tui"` and `setStatus("anchor", "⌖ N")` (`undefined` when 0). `openAnchorDashboard()` uses `ctx.ui.custom()` with `ctx.ui.select()` fallback.
+- **Cross-Project Contracts**: Preserve `~/.anchor/state.json` fields consumed by `toolflow` (`id`, `title`, `cwd`, `project`, `status`, `files`) and the `⌖` status glyph rendered by `pi-tui-status-beautifier`.
 
 ## 3. Verification Commands
-- `npm test` (or `node ../.scripts/fleet.mjs test anchor`)
-- `npm run build`
-- `npm run typecheck`
+- `npm run check` (`tsc --noEmit` + `tsup` build via `pretest` + `tsx --test`)
+- `node ../../.scripts/fleet.mjs docs pi-anchor`
+- `node ../../.scripts/fleet.mjs pack-check pi-anchor`

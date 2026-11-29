@@ -1,7 +1,7 @@
 {
   "name": "pi-anchor",
   "version": "1.2.1",
-  "description": "Cross-session Task & Todo Dock for Pi — persistent belowEditor tree overlay (✓ strikethrough, ◐ live file activity, ⛓ DAG dependencies, Alt+A fold), auto-saves unfinished todos across restarts, 0ms pin: notes, and /back session teleport.",
+  "description": "Cross-session sticky notes and session bookmarks for Pi — out-of-repo ~/.anchor storage, belowEditor dock, interactive board, /back session resume, and optional todo sync.",
   "type": "module",
   "main": "dist/index.js",
   "module": "dist/index.js",
@@ -25,9 +25,11 @@
     "image": "https://raw.githubusercontent.com/3ZEROS12/anchor/main/assets/hero-en.svg"
   },
   "scripts": {
-    "build": "tsup src/index.ts src/extension.ts --format esm,cjs --dts --clean",
+    "build": "tsup src/index.ts src/extension.ts --format esm,cjs --dts --clean --external @earendil-works/pi-coding-agent --external @earendil-works/pi-tui --external @sinclair/typebox",
     "typecheck": "tsc --noEmit",
+    "pretest": "npm run build",
     "test": "tsx --test",
+    "check": "npm run typecheck && npm test",
     "prepack": "npm run build"
   },
   "keywords": [
@@ -69,9 +71,13 @@
     "access": "public"
   },
   "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
     "@sinclair/typebox": "*"
   },
   "devDependencies": {
+    "@earendil-works/pi-coding-agent": "^1.7.0",
+    "@earendil-works/pi-tui": "^1.7.0",
     "@sinclair/typebox": "^0.34.52",
     "@types/node": "^26.6.2",
     "tsup": "^8.5.1",

@@ -17,19 +17,17 @@
     <circle cx="60" cy="33.5" r="5.5" fill="#dbbc7f" />
     <circle cx="78" cy="33.5" r="5.5" fill="#a7c080" />
     <text x="420" y="38" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500" fill="#859289">
-      ⌖ anchor v1.0 · Cross-Session Todo Dock · Below-Editor Tree Overlay · Session Teleport
+      ⌖ anchor · Out-of-Repo Sticky Notes, Below-Editor Dock &amp; /back Session Resume
     </text>
   </g>
 
   <g font-family="'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace" font-size="13" xml:space="preserve">
-    <!-- Simulated Pi Input Box -->
     <rect x="45" y="72" width="750" height="42" rx="6" fill="#232a2e" stroke="#4f5b58" stroke-width="1.2" />
     <text x="62" y="98">
       <tspan fill="#a7c080" font-weight="bold">❯ </tspan>
-      <tspan fill="#d3c6aa">pin: Refactor auth: 1. Extract interface 2. HttpOnly cookie 3. Add tests</tspan>
+      <tspan fill="#d3c6aa">pin: Refactor auth in src/auth.ts: 1. Extract interface 2. HttpOnly cookie 3. Add tests</tspan>
     </text>
 
-    <!-- Below-Editor Expanded Tree Dock -->
     <rect x="45" y="124" width="750" height="142" rx="8" fill="#232a2e" stroke="#a7c080" stroke-width="1" />
     <text x="62" y="149">
       <tspan fill="#a7c080" font-weight="bold">⌖ </tspan>
@@ -37,34 +35,32 @@
       <tspan fill="#dbbc7f" font-weight="bold">[■□□□ 1/3] </tspan>
       <tspan fill="#d3c6aa" font-weight="bold">Refactor auth </tspan>
       <tspan fill="#7fbbb3">(app · auth.ts ↪)</tspan>
-      <tspan fill="#56635f">                [Alt+A fold]</tspan>
+      <tspan fill="#56635f">                [Alt+A]</tspan>
     </text>
     <text x="62" y="175">
       <tspan fill="#56635f">├─ </tspan>
       <tspan fill="#a7c080">✓ </tspan>
       <tspan fill="#7a8478">1. </tspan>
-      <tspan fill="#7a8478" text-decoration="line-through">Extract auth interface</tspan>
+      <tspan fill="#7a8478" text-decoration="line-through">Extract interface</tspan>
     </text>
     <text x="62" y="201">
       <tspan fill="#56635f">├─ </tspan>
-      <tspan fill="#dbbc7f">◐ </tspan>
+      <tspan fill="#d3c6aa">○ </tspan>
       <tspan fill="#7a8478">2. </tspan>
-      <tspan fill="#a7c080" font-weight="bold">Switch token to HttpOnly cookie </tspan>
-      <tspan fill="#859289">(editing auth.ts)</tspan>
+      <tspan fill="#d3c6aa">HttpOnly cookie</tspan>
     </text>
     <text x="62" y="227">
       <tspan fill="#56635f">├─ </tspan>
-      <tspan fill="#7a8478">○ 3. </tspan>
-      <tspan fill="#d3c6aa">Add integration tests </tspan>
-      <tspan fill="#859289">⛓ #2</tspan>
+      <tspan fill="#d3c6aa">○ </tspan>
+      <tspan fill="#7a8478">3. </tspan>
+      <tspan fill="#d3c6aa">Add tests</tspan>
     </text>
     <text x="62" y="251">
       <tspan fill="#56635f">└─ </tspan>
-      <tspan fill="#7a8478">+1 done  │  📌 #2 Check gateway timeout fallback (3h ago)</tspan>
+      <tspan fill="#7a8478">#2 Check gateway timeout fallback (3h ago)</tspan>
     </text>
 
-    <!-- Collapsed 1-Line Mode Preview -->
-    <text x="45" y="294" fill="#859289" font-size="12">Press `Alt+A` (or `/anchor fold`) to collapse into a 1-line strip:</text>
+    <text x="45" y="294" fill="#859289" font-size="12">Press `Alt+A` (or `/anchor fold`) to toggle a 1-line strip:</text>
     <rect x="45" y="304" width="750" height="34" rx="6" fill="#292b28" stroke="#3a464c" stroke-width="1" />
     <text x="62" y="326">
       <tspan fill="#a7c080" font-weight="bold">⌖ </tspan>
@@ -72,7 +68,7 @@
       <tspan fill="#dbbc7f" font-weight="bold">[■□□□ 1/3] </tspan>
       <tspan fill="#d3c6aa">Refactor auth </tspan>
       <tspan fill="#7fbbb3">▸ HttpOnly cookie </tspan>
-      <tspan fill="#859289">(editing auth.ts) (app · auth.ts ↪)</tspan>
+      <tspan fill="#859289">(app · auth.ts ↪)</tspan>
     </text>
 
     <text x="45" y="370" fill="#7a8478">
@@ -81,11 +77,11 @@
       <tspan> · </tspan>
       <tspan fill="#7fbbb3" font-weight="bold">`/anchor`</tspan>
       <tspan> · </tspan>
-      <tspan fill="#7fbbb3" font-weight="bold">`/step 1`</tspan>
+      <tspan fill="#7fbbb3" font-weight="bold">`/pin &lt;note&gt;`</tspan>
       <tspan> · </tspan>
-      <tspan fill="#7fbbb3" font-weight="bold">`/back`</tspan>
-      <tspan> (resume session ↪) · </tspan>
-      <tspan fill="#7fbbb3" font-weight="bold">`/done 1`</tspan>
+      <tspan fill="#7fbbb3" font-weight="bold">`/back [id]`</tspan>
+      <tspan> · </tspan>
+      <tspan fill="#7fbbb3" font-weight="bold">`/anchor done 1`</tspan>
     </text>
   </g>
 </svg>

@@ -1,9 +1,11 @@
 export * from './types.ts';
 export * from './matcher.ts';
-export * from './graph.ts';
+export * from './storage.ts';
 export * from './bridge.ts';
+export * from './format.ts';
 export * from './store.ts';
 export * from './dock.ts';
-export * from './tui.ts';
+export * from './dashboard.ts';
 export * from './commands.ts';
-export * from './extension.ts';
+export * from './tool.ts';
+export { default } from './extension.ts';

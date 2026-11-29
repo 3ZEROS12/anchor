@@ -1,268 +1,104 @@
 import path from 'node:path';
-import {
-  type Anchor,
-  type AnchorProgress,
-  type AnchorStep,
-  type TouchMatchResult
-} from './types.ts';
+import type { Anchor, AnchorProgress, AnchorStep } from './types.ts';
 
-/**
- * Normalize path separators to forward slashes and strip baseCwd prefix when inside baseCwd
- */
-export function normalizePath(filePath: string, baseCwd?: string): string {
-  if (typeof filePath !== 'string') return '';
-  let norm = filePath.trim().replace(/\\/g, '/').replace(/^\.\//, '');
-  if (baseCwd && (path.isAbsolute(filePath) || norm.startsWith('/') || /^[a-zA-Z]:\//.test(norm))) {
-    const normBase = baseCwd.trim().replace(/\\/g, '/').replace(/\/+$/, '');
-    const lowerNorm = norm.toLowerCase();
-    const lowerBase = normBase.toLowerCase();
-    if (lowerNorm === lowerBase) {
-      norm = '';
-    } else if (lowerNorm.startsWith(lowerBase + '/')) {
-      norm = norm.slice(normBase.length + 1).replace(/^\/+/, '');
-    }
+export function normalizePath(p: string): string {
+  if (!p) return '';
+  let resolved = p.replace(/\\/g, '/').replace(/\/+/g, '/').trim();
+  if (resolved.startsWith('./')) resolved = resolved.slice(2);
+  if (resolved.length > 1 && resolved.endsWith('/')) resolved = resolved.slice(0, -1);
+  if (/^[A-Z]:\//.test(resolved)) resolved = resolved[0].toLowerCase() + resolved.slice(1);
+  return resolved;
+}
+
+export function isSameOrSubPath(parentPath: string, childPath: string): boolean {
+  const parent = normalizePath(parentPath);
+  const child = normalizePath(childPath);
+  if (!parent || !child) return false;
+  return child === parent || child.startsWith(`${parent}/`);
+}
+
+export function extractPathsFromText(text: string): string[] {
+  const found = new Set<string>();
+  const pathRegex =
+    /(?:^|[\s`'"])([a-zA-Z0-9_.-]+(?:\/|\\)[a-zA-Z0-9_.\/\\*-]+(?:\.[a-zA-Z0-9_-]+|\/))/g;
+  for (const match of text.matchAll(pathRegex)) {
+    let cleaned = match[1].replace(/[`'",;:!?)]+$/, '');
+    if (!cleaned || cleaned.includes('://') || /^\d+\/\d+$/.test(cleaned)) continue;
+    cleaned = normalizePath(cleaned);
+    if (cleaned) found.add(cleaned);
   }
-  return norm;
-}
-
-/**
- * Safe boundary-aware directory comparison (case-insensitive on Windows)
- */
-export function isSameOrSubPath(dirA?: string, dirB?: string): boolean {
-  if (!dirA || !dirB) return false;
-  const normA = dirA.trim().replace(/\\/g, '/').replace(/\/+$/, '');
-  const normB = dirB.trim().replace(/\\/g, '/').replace(/\/+$/, '');
-  const isWin = process.platform === 'win32' || /^[a-zA-Z]:\//.test(normA) || /^[a-zA-Z]:\//.test(normB);
-  const a = isWin ? normA.toLowerCase() : normA;
-  const b = isWin ? normB.toLowerCase() : normB;
-  return a === b || b.startsWith(a + '/') || a.startsWith(b + '/');
-}
-
-/**
- * Convert simple glob pattern (*.ts, src/**\/*.ts) to safe RegExp
- */
-export function globToRegExp(pattern: string): RegExp {
-  const collapsed = pattern
-    .slice(0, 512)
-    .replace(/\/+(\*\*\/+)+/g, '/**/')
-    .replace(/\*{3,}/g, '**');
-  const escaped = collapsed
-    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/\/\*\*\//g, '___GLOB_DIR_SLASH___')
-    .replace(/\*\*/g, '___GLOB_STAR_STAR___')
-    .replace(/\*/g, '[^/]*')
-    .replace(/___GLOB_DIR_SLASH___/g, '(?:/|/(?:[^/]+/)+)')
-    .replace(/___GLOB_STAR_STAR___/g, '.*');
-  return new RegExp(`^${escaped}$`);
-}
-
-/**
- * Clever Touch 1: Automatically spot file or directory paths mentioned inside a sticky note
- * (e.g. "src/auth.ts", "D:/College/优化/notes.md") so the user never has to fill out forms.
- */
-export function extractPathsFromText(text?: string): string[] {
-  if (!text) return [];
-  const results = new Set<string>();
-  const regex = /(?:[a-zA-Z]:[\\/][^\s"'`，。；！？、,;)>\]]+|(?:\b(?:src|lib|dist|tests|test|docs|scripts|packages|extensions|bin|assets)[\\/][^\s"'`，。；！？、,;)>\]]+)|(?:\b[\w.-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|rs|go|java|c|cpp|h|cs|md|json|yaml|yml|toml|html|css|sql|sh)\b))/g;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(text)) !== null) {
-    const cleaned = normalizePath(match[0].replace(/[.:;,'")\]}>]+$/, ''));
-    if (cleaned && cleaned.length >= 3) {
-      results.add(cleaned);
-    }
+  const singleFileRegex =
+    /(?:^|[\s`'"])([a-zA-Z0-9_-]+\.(?:ts|tsx|js|jsx|py|rs|go|md|json|yaml|yml|css|html|sql|sh))(?=$|[\s`'"),:;!?])/gi;
+  for (const match of text.matchAll(singleFileRegex)) {
+    found.add(normalizePath(match[1]));
   }
-  return Array.from(results);
+  return Array.from(found);
 }
 
-/**
- * Automatically extract lightweight progress metadata from note text if present:
- * - Explicit ratio: `[2/5]`, `(3/10)`, or standalone `5/30` (where 0 <= done <= total and 2 <= total <= 500)
- * - Numbered inline steps: `1. 抽出接口 2. 替换Cookie 3. 补单测`
- */
-export function extractProgressFromText(rawTitle: string): { cleanTitle: string; progress?: AnchorProgress } {
-  if (!rawTitle) return { cleanTitle: '' };
+export function extractProgressFromText(text: string): { cleanTitle: string; progress?: AnchorProgress } {
+  const trimmed = text.trim();
+  const ratioMatch = trimmed.match(/\[(\d+)\/(\d+)\]/);
+  let cleanTitle = trimmed;
+  let explicitDone: number | undefined;
+  let explicitTotal: number | undefined;
 
-  // 1. Check numbered inline steps: "重构登录: 1. 抽出接口 2. 替换Cookie 3. 补单测"
-  // Use non-greedy match bounded by the next `\d+\.` delimiter, allowing digits inside step text (e.g. OAuth2, Node22)
-  const stepParts = Array.from(rawTitle.matchAll(/(?:^|\s)(\d+)\.\s*(.+?)(?=\s+\d+\.\s*|$)/g));
-  if (stepParts.length >= 2) {
-    const steps = stepParts.map(m => m[2].trim().replace(/[;；,，]+$/, '')).filter(Boolean);
-    const items: AnchorStep[] = steps.map((subject, idx) => ({
-      id: idx + 1,
-      subject,
-      status: idx === 0 ? 'in_progress' : 'pending'
-    }));
-    const firstMatchIdx = rawTitle.indexOf(stepParts[0][0]);
-    const prefix = rawTitle.slice(0, firstMatchIdx).replace(/[:：\-—\s]+$/, '').trim();
-    return {
-      cleanTitle: prefix || steps.join(' → '),
-      progress: { done: 0, total: steps.length, steps, items }
-    };
-  }
-
-  // 2. Check explicit bracketed ratio tag: "[2/5]" or "(0/4)" (requires brackets so dates like 10/12 are never hijacked)
-  const ratioMatch = rawTitle.match(/(?:\[(\d{1,3})\/(\d{1,3})\]|\((\d{1,3})\/(\d{1,3})\))/);
   if (ratioMatch) {
-    const done = parseInt(ratioMatch[1] ?? ratioMatch[3], 10);
-    const total = parseInt(ratioMatch[2] ?? ratioMatch[4], 10);
-    if (!isNaN(done) && !isNaN(total) && total >= 2 && total <= 500 && done >= 0 && done <= total) {
-      const stripped = rawTitle
-        .replace(ratioMatch[0], ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+    explicitDone = parseInt(ratioMatch[1], 10);
+    explicitTotal = parseInt(ratioMatch[2], 10);
+    cleanTitle = trimmed.replace(ratioMatch[0], '').replace(/\s{2,}/g, ' ').trim();
+  }
+
+  const stepMatches = [...cleanTitle.matchAll(/(?:^|\s)(\d+)\.\s+(.+?)(?=(?:\s+\d+\.\s+)|$)/g)];
+  if (stepMatches.length >= 2) {
+    const firstIdx = cleanTitle.search(/(?:^|\s)1\.\s+/);
+    let prefix = firstIdx > 0 ? cleanTitle.slice(0, firstIdx).trim() : '';
+    prefix = prefix.replace(/[:：\-\s]+$/, '').trim();
+    const steps = stepMatches.map(m => m[2].trim()).filter(Boolean);
+
+    if (steps.length >= 2) {
+      const total = Math.max(explicitTotal ?? steps.length, steps.length);
+      const done = Math.min(explicitDone ?? 0, total);
+      const items: AnchorStep[] = steps.map((subject, idx) => ({
+        id: idx + 1,
+        subject,
+        status: idx < done ? 'completed' : 'pending',
+      }));
       return {
-        cleanTitle: stripped || rawTitle.trim(),
-        progress: { done, total }
+        cleanTitle: prefix || steps[0],
+        progress: { done, total, steps, items },
       };
     }
   }
 
-  return { cleanTitle: rawTitle.trim() };
+  if (explicitTotal !== undefined && explicitTotal > 0) {
+    return {
+      cleanTitle,
+      progress: {
+        done: Math.min(explicitDone ?? 0, explicitTotal),
+        total: explicitTotal,
+      },
+    };
+  }
+
+  return { cleanTitle: trimmed };
 }
 
 /**
- * Check if a sticky note belongs to or targets the given workspace directory
+ * Checks whether `anchor` applies inside `targetCwd`.
+ * Fixes the legacy cross-workspace leak: notes without `files` still respect `anchor.cwd`.
+ * Only notes with empty `cwd` AND `project === 'global'` match across all repositories.
  */
-export function isAnchorTargetingWorkspace(anchor: Anchor, targetCwd?: string): boolean {
-  if (!targetCwd) return true;
-  const normTarget = targetCwd.trim().replace(/\\/g, '/').replace(/\/+$/, '');
+export function isAnchorTargetingWorkspace(anchor: Anchor, targetCwd: string): boolean {
+  const normTarget = normalizePath(targetCwd);
+  if (!normTarget) return true;
 
-  if (anchor.project && anchor.project !== 'global') {
-    const normProj = anchor.project.trim().replace(/\\/g, '/').replace(/\/+$/, '');
-    if (isSameOrSubPath(normProj, normTarget)) return true;
-    if (anchor.cwd && isSameOrSubPath(anchor.cwd, normTarget)) return true;
+  if (anchor.cwd) {
+    return isSameOrSubPath(anchor.cwd, normTarget) || isSameOrSubPath(normTarget, anchor.cwd);
   }
 
-  if (anchor.files && anchor.files.length > 0) {
-    for (const f of anchor.files) {
-      const resolvedFile = (!path.isAbsolute(f) && !/^[a-zA-Z]:\//.test(f) && anchor.cwd)
-        ? `${anchor.cwd.replace(/\\/g, '/').replace(/\/+$/, '')}/${f.replace(/^\/+/, '')}`
-        : f;
-      if (isSameOrSubPath(resolvedFile, normTarget)) return true;
-    }
-  }
+  const projectLower = (anchor.project || '').toLowerCase();
+  if (!projectLower || projectLower === 'global') return true;
 
-  if (anchor.cwd && isSameOrSubPath(anchor.cwd, normTarget)) {
-    return true;
-  }
-
-  return false;
-}
-
-/**
- * Match touched files against an anchor's file patterns
- */
-export function matchAnchorAgainstTouchedFiles(anchor: Anchor, touchedFiles: string[]): TouchMatchResult | null {
-  if (!anchor.files || anchor.files.length === 0) return null;
-  const normTouched = touchedFiles.map(f => normalizePath(f, anchor.cwd)).filter(Boolean);
-  if (normTouched.length === 0) return null;
-
-  const matchedExact: string[] = [];
-  const matchedPrefix: string[] = [];
-
-  for (const touched of normTouched) {
-    for (const pattern of anchor.files) {
-      const normPattern = normalizePath(pattern, anchor.cwd);
-      if (normPattern === touched) {
-        matchedExact.push(touched);
-        break;
-      }
-      if (normPattern.includes('*') && globToRegExp(normPattern).test(touched)) {
-        matchedExact.push(touched);
-        break;
-      }
-      const dirPrefix = normPattern.endsWith('/') ? normPattern : normPattern + '/';
-      if (touched.startsWith(dirPrefix)) {
-        matchedPrefix.push(touched);
-        break;
-      }
-    }
-  }
-
-  if (matchedExact.length > 0) {
-    return { anchor, score: 1.0, matchedFiles: Array.from(new Set(matchedExact)), reason: 'exact-file' };
-  }
-  if (matchedPrefix.length > 0) {
-    return { anchor, score: 0.85, matchedFiles: Array.from(new Set(matchedPrefix)), reason: 'dir-prefix' };
-  }
-  return null;
-}
-
-export function findMatchedAnchors(anchors: Anchor[], touchedFiles: string[]): TouchMatchResult[] {
-  const results: TouchMatchResult[] = [];
-  for (const anchor of anchors) {
-    const m = matchAnchorAgainstTouchedFiles(anchor, touchedFiles);
-    if (m) results.push(m);
-  }
-  return results.sort((a, b) => b.score - a.score);
-}
-
-/**
- * Clever Touch 2: Syntax-safe 1-line comment whisper when the AI reads/edits a matching file.
- * Strictly skips JSON, ENV, lockfiles, and binaries so parsers are never broken.
- */
-export const COMMENT_FORMATS: Record<string, (msg: string) => string> = {
-  '.ts': m => `// ${m}`, '.tsx': m => `// ${m}`, '.js': m => `// ${m}`, '.jsx': m => `// ${m}`,
-  '.mjs': m => `// ${m}`, '.cjs': m => `// ${m}`, '.go': m => `// ${m}`, '.rs': m => `// ${m}`,
-  '.c': m => `// ${m}`, '.cpp': m => `// ${m}`, '.h': m => `// ${m}`, '.cs': m => `// ${m}`,
-  '.java': m => `// ${m}`, '.kt': m => `// ${m}`, '.swift': m => `// ${m}`, '.dart': m => `// ${m}`,
-  '.py': m => `# ${m}`, '.rb': m => `# ${m}`, '.sh': m => `# ${m}`, '.bash': m => `# ${m}`,
-  '.yaml': m => `# ${m}`, '.yml': m => `# ${m}`, '.toml': m => `# ${m}`, '.ps1': m => `# ${m}`,
-  '.html': m => `<!-- ${m} -->`, '.xml': m => `<!-- ${m} -->`, '.svg': m => `<!-- ${m} -->`,
-  '.vue': m => `<!-- ${m} -->`, '.svelte': m => `<!-- ${m} -->`,
-  '.css': m => `/* ${m} */`, '.scss': m => `/* ${m} */`,
-  '.sql': m => `-- ${m}`, '.lua': m => `-- ${m}`
-};
-
-export function makeSafeTaskAnnotation(filePath: string, anchor: Anchor): string | null {
-  const ext = path.extname(filePath).toLowerCase();
-  const fmt = COMMENT_FORMATS[ext];
-  if (!fmt) return null;
-  const num = anchor.id.replace(/^anc-/, '');
-  return '\n\n' + fmt(`⌖ Note #${num}: ${anchor.title}`);
-}
-
-const COMMIT_STOP_WORDS = new Set([
-  'fix', 'feat', 'chore', 'docs', 'test', 'tests', 'refactor', 'style', 'perf', 'build', 'ci',
-  'bug', 'issue', 'update', 'add', 'remove', 'todo', 'note', 'task', 'the', 'and', 'for', 'with',
-  '修复', '优化', '更新', '添加', '修改', '完成', '问题', '任务', '模块', '功能'
-]);
-
-/**
- * Clever Touch 3: Match a `git commit -m "..."` message against a sticky note (supports CJK & English)
- */
-export function matchesCommitMessage(anchor: Anchor, commitMessages: string[]): { matched: boolean; message?: string } {
-  const idLower = anchor.id.toLowerCase();
-  const numId = `#${anchor.id.replace(/^anc-/, '')}`;
-  const title = anchor.title.toLowerCase();
-
-  let titleTokens: string[] = [];
-  if (typeof Intl !== 'undefined' && (Intl as any).Segmenter) {
-    try {
-      const seg = new (Intl as any).Segmenter('und', { granularity: 'word' });
-      titleTokens = Array.from(seg.segment(title))
-        .filter((s: any) => s.isWordLike)
-        .map((s: any) => s.segment.trim().toLowerCase())
-        .filter((t: string) => t.length >= 2 && !COMMIT_STOP_WORDS.has(t));
-    } catch {
-      titleTokens = title.split(/[\s,._\-\/]+/).filter(t => t.length >= 2 && !COMMIT_STOP_WORDS.has(t));
-    }
-  } else {
-    titleTokens = title.split(/[\s,._\-\/]+/).filter(t => t.length >= 2 && !COMMIT_STOP_WORDS.has(t));
-  }
-
-  for (const msg of commitMessages) {
-    const msgLower = msg.toLowerCase();
-    if (msgLower.includes(idLower) || new RegExp(`(?:^|\\s|\\()${numId}(?:\\b|\\)|$)`).test(msgLower)) {
-      return { matched: true, message: msg };
-    }
-    if (titleTokens.length > 0) {
-      const hits = titleTokens.filter(tok => msgLower.includes(tok)).length;
-      const requiredHits = titleTokens.length === 1 ? 1 : 2;
-      if (hits >= requiredHits) {
-        return { matched: true, message: msg };
-      }
-    }
-  }
-  return { matched: false };
+  const targetBase = path.basename(normTarget).toLowerCase();
+  return targetBase === projectLower || normTarget.toLowerCase().endsWith(`/${projectLower}`);
 }

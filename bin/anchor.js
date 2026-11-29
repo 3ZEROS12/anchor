@@ -9,6 +9,7 @@ import {
   formatOrigin,
   formatProgressBar,
   formatRelativeAge,
+  resolveAnchorTarget,
   sortAnchorsForDisplay,
   padToWidth
 } from '../dist/index.js';
@@ -66,19 +67,7 @@ if (args[0] === 'step' || args[0] === '+') {
   const idInput = args[1] || '1';
   const delta = args[2] ? parseInt(args[2], 10) : 1;
   try {
-    const direct = store.get(idInput);
-    let targetId = direct ? direct.id : idInput;
-    if (!direct && /^\d+$/.test(idInput)) {
-      const allNotes = store
-        .list({ cwd: process.cwd(), all: true })
-        .filter(a => a.status === 'active' || a.status === 'sleeping');
-      const sorted = sortAnchorsForDisplay(allNotes, process.cwd());
-      const seqIndex = parseInt(idInput, 10);
-      if (seqIndex >= 1 && seqIndex <= sorted.length) {
-        targetId = sorted[seqIndex - 1].id;
-      }
-    }
-
+    const targetId = resolveAnchorTarget(store, idInput, process.cwd()) || idInput;
     const { anchor: updated } = store.step(targetId, isNaN(delta) ? 1 : delta);
     console.log(`⌖ Advanced #${updated.id.replace(/^anc-/, '')} to ${formatProgressBar(updated.progress)}: "${updated.title}"`);
   } catch (err) {
@@ -111,19 +100,7 @@ if (args[0] === 'done' || args[0] === 'rm' || args[0] === 'close') {
     process.exit(1);
   }
   try {
-    const direct = store.get(idInput);
-    let targetId = direct ? direct.id : idInput;
-    if (!direct && /^\d+$/.test(idInput)) {
-      const allNotes = store
-        .list({ cwd: process.cwd(), all: true })
-        .filter(a => a.status === 'active' || a.status === 'sleeping');
-      const sorted = sortAnchorsForDisplay(allNotes, process.cwd());
-      const seqIndex = parseInt(idInput, 10);
-      if (seqIndex >= 1 && seqIndex <= sorted.length) {
-        targetId = sorted[seqIndex - 1].id;
-      }
-    }
-
+    const targetId = resolveAnchorTarget(store, idInput, process.cwd()) || idInput;
     const settled = store.settle(targetId, { settledBy: 'manual' });
     console.log(`⌖ Torn off: "${settled.title}"`);
   } catch (err) {
