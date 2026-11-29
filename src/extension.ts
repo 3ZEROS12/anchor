@@ -1,6 +1,11 @@
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { replayTodoSnapshotFromBranch } from './bridge.ts';
-import { parseQuickNoteInput, registerAnchorCommands } from './commands.ts';
+import {
+  createAnchorAutocompleteProvider,
+  parseQuickNoteInput,
+  registerAnchorCommands,
+  type AnchorAutocompleteProviderLike,
+} from './commands.ts';
 import { openAnchorDashboard } from './dashboard.ts';
 import { defaultDockController, updateAnchorStatusBar } from './dock.ts';
 import { formatProgressBar, hasActiveUI } from './format.ts';
@@ -29,6 +34,7 @@ function getSessionKey(ctx: ExtensionContext): string {
 export default function initAnchorExtension(pi: ExtensionAPI, customStore?: AnchorStore): void {
   const store = customStore || new AnchorStore();
   const injectedSessions = new Set<string>();
+  let autocompleteRegistered = false;
 
   const createStickyNoteFromUser = (title: string, ctx: ExtensionContext): Anchor => {
     const note = store.create({
@@ -60,6 +66,12 @@ export default function initAnchorExtension(pi: ExtensionAPI, customStore?: Anch
     }
 
     updateAnchorStatusBar(ctx, store, defaultDockController);
+    if (!autocompleteRegistered && hasActiveUI(ctx) && typeof ctx.ui.addAutocompleteProvider === 'function') {
+      autocompleteRegistered = true;
+      ctx.ui.addAutocompleteProvider(
+        current => createAnchorAutocompleteProvider(store, current as AnchorAutocompleteProviderLike) as never
+      );
+    }
   });
 
   pi.on('agent_start', async (_event, ctx) => {
@@ -125,6 +137,12 @@ export default function initAnchorExtension(pi: ExtensionAPI, customStore?: Anch
       sessionFile: getSessionFileSafe(ctx),
     });
     updateAnchorStatusBar(ctx, store, defaultDockController);
+    if (!autocompleteRegistered && hasActiveUI(ctx) && typeof ctx.ui.addAutocompleteProvider === 'function') {
+      autocompleteRegistered = true;
+      ctx.ui.addAutocompleteProvider(
+        current => createAnchorAutocompleteProvider(store, current as AnchorAutocompleteProviderLike) as never
+      );
+    }
   });
 
   registerAnchorTool(pi, store, getSessionFileSafe);

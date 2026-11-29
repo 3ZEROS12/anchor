@@ -62,7 +62,7 @@ export interface Anchor {
   /** Optional associated file paths or globs */
   files: string[];
   tags: string[];
-  /** Linked Pi session transcript (.jsonl) for `/back` */
+  /** Linked Pi session transcript (.jsonl) for `/anchor back` */
   sessionFile?: string;
   /** Optional progress bar and checklist items */
   progress?: AnchorProgress;

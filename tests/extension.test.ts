@@ -9,7 +9,7 @@ import { AnchorStore } from '../src/store.ts';
 import { getDisplayWidth, padToWidth, truncateToWidth } from '../src/format.ts';
 import { AnchorDockController, renderDockLines, updateAnchorStatusBar } from '../src/dock.ts';
 import { openAnchorDashboard } from '../src/dashboard.ts';
-import initExtension, { parseAnchorCommandInput, parseQuickNoteInput } from '../src/extension.ts';
+import initExtension, { createAnchorAutocompleteProvider, parseAnchorCommandInput, parseQuickNoteInput } from '../src/extension.ts';
 
 function createTempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'anchor-ext-test-'));
@@ -31,7 +31,7 @@ function createFakePi() {
   return { pi, handlers, commands, tools, shortcuts };
 }
 
-test('command surface & parser - registers 3 clean commands with completions and never hijacks natural search phrases', () => {
+test('command surface & parser - registers single unambiguous /anchor command with completions and Tab provider', async () => {
   const dir = createTempDir();
   try {
     const store = new AnchorStore(dir);
@@ -39,7 +39,7 @@ test('command surface & parser - registers 3 clean commands with completions and
     const { pi, commands } = createFakePi();
     initExtension(pi, store);
 
-    assert.deepEqual([...commands.keys()].sort(), ['anchor', 'back', 'pin']);
+    assert.deepEqual([...commands.keys()].sort(), ['anchor']);
 
     const completions = commands.get('anchor').getArgumentCompletions('do');
     assert.deepEqual(
@@ -49,11 +49,20 @@ test('command surface & parser - registers 3 clean commands with completions and
     const idCompletions = commands.get('anchor').getArgumentCompletions('done ');
     assert.equal(idCompletions[0].label, '#1');
 
+    const wrapped = createAnchorAutocompleteProvider(store, {
+      getSuggestions: () => null,
+      applyCompletion: (lines, cursorLine, cursorCol) => ({ lines, cursorLine, cursorCol }),
+    });
+    const forced = await wrapped.getSuggestions(['/anchor done '], 0, 13, { signal: new AbortController().signal, force: true });
+    assert.equal(forced?.items[0].value, 'done 1');
+
     // Natural English starting with "find" stays a note instead of hijacking into search
     assert.deepEqual(parseAnchorCommandInput('find why cache clears'), {
       mode: 'pin',
       title: 'find why cache clears',
     });
+    assert.deepEqual(parseAnchorCommandInput('pin check release'), { mode: 'pin', title: 'check release' });
+    assert.deepEqual(parseAnchorCommandInput('?'), { mode: 'help' });
     assert.deepEqual(parseAnchorCommandInput('search cache'), { mode: 'search', query: 'cache' });
     assert.deepEqual(parseAnchorCommandInput('done'), { mode: 'dashboard' });
     assert.deepEqual(parseAnchorCommandInput('done 1'), { mode: 'settle', targetId: '1' });

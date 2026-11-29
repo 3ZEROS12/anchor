@@ -21,6 +21,7 @@ export type ParsedAnchorCommand =
 
 const SUBCOMMAND_HELP: Array<{ name: string; desc: string }> = [
   { name: 'list', desc: 'Open interactive Anchor board' },
+  { name: 'pin', desc: 'Pin a new sticky note (/anchor pin <note>)' },
   { name: 'done', desc: 'Tear off / settle a completed note (done <id>)' },
   { name: 'step', desc: 'Advance progress bar (step <id> [delta])' },
   { name: 'check', desc: 'Toggle checklist step (check [id] <step>)' },
@@ -65,7 +66,11 @@ export function parseAnchorCommandInput(rawArgs?: string): ParsedAnchorCommand {
   const cmd = tokens[0].toLowerCase();
 
   if (cmd === 'list' || cmd === 'ls') return { mode: 'dashboard' };
-  if (cmd === 'help' || cmd === '--help' || cmd === '-h') return { mode: 'help' };
+  if (cmd === 'help' || cmd === '--help' || cmd === '-h' || cmd === '?') return { mode: 'help' };
+  if (cmd === 'pin') {
+    const body = tokens.slice(1).join(' ').trim();
+    return body ? { mode: 'pin', title: body } : { mode: 'dashboard' };
+  }
   if (cmd === 'history' || cmd === 'archive' || cmd === 'archived') return { mode: 'history' };
   if (cmd === 'undo') return { mode: 'undo' };
   if (cmd === 'fold' || cmd === 'compact' || cmd === 'toggle' || cmd === 'expand') return { mode: 'fold' };
@@ -185,32 +190,80 @@ async function runBack(ctx: ExtensionContext | ExtensionCommandContext, store: A
   }
 }
 
+export interface AnchorAutocompleteProviderLike {
+  triggerCharacters?: string[];
+  getSuggestions(
+    lines: string[],
+    cursorLine: number,
+    cursorCol: number,
+    options: { signal: AbortSignal; force?: boolean }
+  ): Promise<{ items: AutocompleteItem[]; prefix: string } | null> | { items: AutocompleteItem[]; prefix: string } | null;
+  applyCompletion(
+    lines: string[],
+    cursorLine: number,
+    cursorCol: number,
+    item: AutocompleteItem,
+    prefix: string
+  ): { lines: string[]; cursorLine: number; cursorCol: number };
+  shouldTriggerFileCompletion?(lines: string[], cursorLine: number, cursorCol: number): boolean;
+}
+
+export function getAnchorCompletions(store: AnchorStore, prefix: string): AutocompleteItem[] | null {
+  const parts = prefix.trimStart().split(/\s+/);
+  const trailingSpace = /\s$/.test(prefix);
+  if (parts.length <= 1 && !trailingSpace) {
+    const q = (parts[0] || '').toLowerCase();
+    const list = SUBCOMMAND_HELP.map(s => ({ value: s.name, label: s.name, description: s.desc })).filter(i =>
+      i.label.startsWith(q)
+    );
+    return list.length > 0 ? list : null;
+  }
+  const first = parts[0]?.toLowerCase() || '';
+  if (first === 'done' || first === 'step' || first === 'back' || first === 'check') {
+    const q = trailingSpace ? '' : parts[1] || '';
+    const items = getTargetCompletions(store, q).map(item => ({
+      ...item,
+      value: `${first} ${item.value}`,
+    }));
+    return items.length > 0 ? items : null;
+  }
+  return null;
+}
+
+export function createAnchorAutocompleteProvider(
+  store: AnchorStore,
+  current: AnchorAutocompleteProviderLike
+): AnchorAutocompleteProviderLike {
+  return {
+    ...(current.triggerCharacters ? { triggerCharacters: current.triggerCharacters } : {}),
+    async getSuggestions(lines, cursorLine, cursorCol, options) {
+      if (cursorLine === 0 && options.force) {
+        const commandText = (lines[cursorLine] ?? '').slice(0, cursorCol).trimStart();
+        if (commandText.startsWith('/anchor ')) {
+          const argPrefix = commandText.slice('/anchor '.length);
+          const items = getAnchorCompletions(store, argPrefix);
+          if (items && items.length > 0) return { items, prefix: argPrefix };
+        }
+      }
+      return current.getSuggestions(lines, cursorLine, cursorCol, options);
+    },
+    applyCompletion(lines, cursorLine, cursorCol, item, prefix) {
+      return current.applyCompletion(lines, cursorLine, cursorCol, item, prefix);
+    },
+    ...(current.shouldTriggerFileCompletion
+      ? { shouldTriggerFileCompletion: (lines, cursorLine, cursorCol) => current.shouldTriggerFileCompletion!(lines, cursorLine, cursorCol) }
+      : {}),
+  };
+}
+
 export function registerAnchorCommands(
   pi: ExtensionAPI,
   store: AnchorStore,
   createStickyNoteFromUser: (title: string, ctx: ExtensionContext) => Anchor
 ): void {
   pi.registerCommand('anchor', {
-    description: 'Manage cross-session sticky notes (/anchor [done|step|check|back|search|history|undo|fold|<note>])',
-    getArgumentCompletions: (prefix: string): AutocompleteItem[] | null => {
-      const parts = prefix.trimStart().split(/\s+/);
-      const trailingSpace = /\s$/.test(prefix);
-      if (parts.length <= 1 && !trailingSpace) {
-        const q = (parts[0] || '').toLowerCase();
-        return SUBCOMMAND_HELP.map(s => ({ value: s.name, label: s.name, description: s.desc })).filter(i =>
-          i.label.startsWith(q)
-        );
-      }
-      const first = parts[0]?.toLowerCase() || '';
-      if (first === 'done' || first === 'step' || first === 'back' || first === 'check') {
-        const q = trailingSpace ? '' : parts[1] || '';
-        return getTargetCompletions(store, q).map(item => ({
-          ...item,
-          value: `${first} ${item.value}`,
-        }));
-      }
-      return null;
-    },
+    description: 'Cross-session sticky notes & bookmarks (/anchor for board, Tab for args, or ask agent via anchor)',
+    getArgumentCompletions: (prefix: string): AutocompleteItem[] | null => getAnchorCompletions(store, prefix),
     handler: async (args, ctx) => {
       const parsed = parseAnchorCommandInput(args);
       if (parsed.mode === 'dashboard') return openAnchorDashboard(ctx, store);
@@ -219,15 +272,16 @@ export function registerAnchorCommands(
           ctx.ui.notify(
             [
               'Anchor Commands:',
-              '  /anchor                 - Open interactive sticky-note board',
-              '  /pin <note>             - Pin a note immediately (or type `pin: <note>` at 0ms)',
-              '  /back [id]              - Resume the Pi session linked to a note',
-              '  /anchor step <id> [n]   - Advance progress bar',
-              '  /anchor check [id] <k>  - Toggle checklist item k',
+              '  /anchor                 - Open interactive sticky-note board (Alt+A folds dock)',
+              '  /anchor pin <note>      - Pin a note (/anchor <note>, or `pin: <note>` at 0ms)',
+              '  /anchor back [id]       - Resume the Pi session linked to a note',
+              '  /anchor step <id> [n]   - Advance progress bar ([1/4])',
+              '  /anchor check [id] <k>  - Toggle checklist item k (1. A 2. B)',
               '  /anchor done <id>       - Tear off (archive) completed note',
-              '  /anchor search <query>  - Search active, sleeping, and archived notes',
+              '  /anchor search [query]  - Search active, sleeping, and archived notes',
               '  /anchor history | undo  - Inspect archive or restore last settled note',
               '  /anchor fold (Alt+A)    - Toggle Tree Dock vs 1-line strip',
+              '  Tip: ask the agent in chat anytime via the `anchor` tool.',
             ].join('\n'),
             'info'
           );
@@ -261,7 +315,12 @@ export function registerAnchorCommands(
         return;
       }
       if (parsed.mode === 'search') {
-        const hits = store.search(parsed.query);
+        let query = parsed.query;
+        if (!query && hasActiveUI(ctx) && typeof ctx.ui.input === 'function') {
+          query = ((await ctx.ui.input('Anchor: search notes', 'e.g. cache, auth')) || '').trim();
+          if (!query) return;
+        }
+        const hits = store.search(query);
         const lines = hits.map(a => `  #${a.id.replace(/^anc-/, '')} [${a.status}] ${a.title}`);
         if (hasActiveUI(ctx)) {
           ctx.ui.notify(lines.length > 0 ? `⌖ Matches (${hits.length}):\n${lines.join('\n')}` : 'No matching notes.', 'info');
@@ -276,20 +335,5 @@ export function registerAnchorCommands(
         createStickyNoteFromUser(parsed.title, ctx);
       }
     },
-  });
-
-  pi.registerCommand('pin', {
-    description: 'Pin a cross-session sticky note at 0ms',
-    handler: async (args, ctx) => {
-      const title = (args || '').trim();
-      if (!title) return openAnchorDashboard(ctx, store);
-      createStickyNoteFromUser(title, ctx);
-    },
-  });
-
-  pi.registerCommand('back', {
-    description: 'Jump back to the Pi session linked to a sticky note',
-    getArgumentCompletions: (prefix: string) => getTargetCompletions(store, prefix.trim()),
-    handler: async (args, ctx) => runBack(ctx, store, (args || '').trim() || undefined),
   });
 }

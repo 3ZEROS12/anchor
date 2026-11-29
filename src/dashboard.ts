@@ -28,7 +28,7 @@ async function openSelectFallbackDashboard(
     ctx.cwd
   );
   if (all.length === 0) {
-    ctx.ui.notify('No sticky notes. Pin one with `/pin <note>` or `pin: <note>`.', 'info');
+    ctx.ui.notify('No sticky notes. Pin one with `/anchor <note>` or `pin: <note>`.', 'info');
     return;
   }
 
@@ -48,7 +48,7 @@ async function openSelectFallbackDashboard(
   const actions = [
     ...(target.status === 'sleeping' ? ['⚡ Wake Note'] : []),
     ...(target.progress ? ['➕ Step Progress (+1)'] : []),
-    ...(target.sessionFile ? ['↪ Jump to Session (/back)'] : []),
+    ...(target.sessionFile ? ['↪ Jump to Session (/anchor back)'] : []),
     '✓ Tear Off (Settle)',
     '← Cancel',
   ];
@@ -178,7 +178,7 @@ export async function openAnchorDashboard(
         lines.push('');
         lines.push(
           ...wrapTextWithAnsi(
-            theme.fg('dim', ' ↑↓ select • d/Enter done • s step • w wake/sleep • b /back • p pin • u undo • Esc close'),
+            theme.fg('dim', ' ↑↓ select • d/Enter done • s step • w wake/sleep • b back • p pin • u undo • Esc close'),
             w
           )
         );
