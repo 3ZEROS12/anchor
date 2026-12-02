@@ -25,7 +25,7 @@
     "image": "https://raw.githubusercontent.com/3ZEROS12/anchor/main/assets/hero-en.svg"
   },
   "scripts": {
-    "build": "tsup src/index.ts src/extension.ts --format esm,cjs --dts --clean --external @earendil-works/pi-coding-agent --external @earendil-works/pi-tui --external @sinclair/typebox",
+    "build": "tsup src/index.ts src/extension.ts --format esm --dts --clean --external @earendil-works/pi-coding-agent --external @earendil-works/pi-tui --external @sinclair/typebox",
     "typecheck": "tsc --noEmit",
     "pretest": "npm run build",
     "test": "tsx --test",
@@ -33,10 +33,17 @@
     "prepack": "npm run build"
   },
   "keywords": [
+    "pi",
     "pi-package",
+    "pi-coding-agent",
     "pi-extension",
     "anchor",
     "pi-anchor",
+    "sticky",
+    "sticky-notes",
+    "notes",
+    "bookmark",
+    "bookmarks",
     "todo",
     "todos",
     "tasks",
@@ -52,6 +59,8 @@
     "resume",
     "plan",
     "roadmap",
+    "skill",
+    "skills",
     "context-window",
     "zero-pollution",
     "ai-agent",
